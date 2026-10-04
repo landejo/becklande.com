@@ -49,7 +49,7 @@
   main { max-width: 480px; margin: 0 auto; }
   .num { font-variant-numeric: tabular-nums; }
 
-  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0 20px; }
+  header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 4px 0 14px; }
   h1 { font-size: clamp(20px, 6.4vw, 26px); font-weight: 700; letter-spacing: -.02em; margin: 0; }
   .label { font-size: 13px; font-weight: 500; color: var(--muted); margin: 24px 4px 8px; }
   .card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
@@ -73,15 +73,21 @@
   .mode-title .dot { width: 10px; height: 10px; background: var(--mode); box-shadow: 0 0 0 5px color-mix(in srgb, var(--mode) 22%, transparent); margin-right: 5px; }
   .big { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 2px 0; }
   .big .until { color: var(--muted); font-weight: 500; }
-  .music-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 6px 6px 6px 10px;
-    border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--music); background: color-mix(in srgb, var(--music) 14%, var(--surface)); }
-  .music-now button { min-height: 32px; padding: 0 12px; font-size: 14px; background: var(--surface); color: var(--text); }
+  .music-bar { margin-top: 10px; padding: 8px 8px 8px 14px; background: color-mix(in srgb, var(--music) 8%, var(--surface));
+    border-color: color-mix(in srgb, var(--music) 35%, transparent); }
+  .music-pick, .music-on { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+  .music-label { flex: none; font-weight: 600; color: var(--music); white-space: nowrap; }
+  .music-times { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .music-times button { min-height: 44px; padding: 0 2px; font-size: 15px; white-space: nowrap;
+    background: color-mix(in srgb, var(--music) 16%, var(--surface)); color: var(--music); }
+  .music-on { justify-content: space-between; font-weight: 600; color: var(--music); }
+  .music-on button { min-height: 36px; padding: 0 14px; font-size: 14px; background: var(--surface); color: var(--text); }
   .blocked-now { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; font-weight: 600;
     color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--surface)); }
   .hero .controls button[data-add] { background: var(--surface); }
-  .track { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 12px; }
+  .track { height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 10px; }
   .track > div { height: 100%; border-radius: 3px; background: var(--mode, var(--muted)); transition: width .4s ease; }
-  .usage { margin-top: 14px; padding-top: 12px; border-top: 1px solid color-mix(in srgb, var(--mode) 28%, transparent); }
+  .usage { margin-top: 12px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--mode) 28%, transparent); }
   .usage-row { display: flex; justify-content: space-between; gap: 12px; font-size: 14px; }
   .usage-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .usage-row b { font-weight: 600; white-space: nowrap; }
@@ -97,7 +103,7 @@
     position: absolute; inset: 0; width: auto; border-radius: 0;
     background: repeating-linear-gradient(to right, transparent 0 calc(var(--step) - 2px), var(--hero-bg) calc(var(--step) - 2px) var(--step));
   }
-  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
   .controls button { flex: 1 1 auto; white-space: nowrap; padding: 0 12px; }
   .controls #endNow { flex-grow: 2; }
   button.danger { background: color-mix(in srgb, var(--bad) 14%, var(--surface)); color: var(--bad); }
@@ -106,9 +112,9 @@
   .hero button.to-normal.armed { background: var(--ok); color: var(--surface); }
 
   /* Start */
-  .mode-card { margin-top: 16px; border: 1.5px solid color-mix(in srgb, var(--text) 24%, transparent); }
-  .mode + .mode { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-  .mode-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; margin-bottom: 10px; }
+  .mode-card { margin-top: 10px; border: 1.5px solid color-mix(in srgb, var(--text) 24%, transparent); }
+  .mode + .mode { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .mode-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; row-gap: 2px; margin-bottom: 8px; }
   .mode-head .dot { background: var(--mode); align-self: center; }
   .mode-head b { font-weight: 600; white-space: nowrap; }
   .mode-head .sub { font-size: 13px; }
@@ -125,7 +131,7 @@
   .toast.show { opacity: 1; transform: translate(-50%, 0); }
   .times button {
     background: color-mix(in srgb, var(--mode) 12%, var(--surface)); color: var(--mode);
-    font-size: 15px; padding: 0 4px; min-height: 48px; white-space: nowrap;
+    font-size: 15px; padding: 0 4px; min-height: 44px; white-space: nowrap;
   }
   details.custom { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
   details.custom summary { list-style: none; cursor: pointer; font-size: 15px; font-weight: 500; color: var(--muted); }
@@ -227,7 +233,6 @@
       <div id="state" class="big num hidden"></div>
       <div id="stateSub" class="sub"></div>
       <div id="blockedNow" class="blocked-now hidden"></div>
-      <div id="musicNow" class="music-now hidden"><span id="musicText"></span><button id="musicStop">Stop</button></div>
       <div id="progress" class="track hidden"><div></div></div>
       <div id="sessionControls" class="controls hidden">
         <button data-add="15">+15 min</button>
@@ -238,20 +243,18 @@
       <div id="err" class="err"></div>
     </section>
 
-    <div class="hidden" id="appleCard" style="margin-top:12px">
-      <details class="card note" id="appleExtend">
-        <summary>Screen Time on Beck's iPhone still applies</summary>
-        <p>This only changes Firewalla. On cellular, Apple Downtime and App Limits still apply.</p>
-        <p>Have Beck tap <i>Ask For More Time</i>, then approve <b>15 minutes</b> or <b>1 hour</b> to match. Apple's approvals expire on their own.</p>
-        <p><button class="link" data-dismiss="appleExtend">Don't show again</button></p>
-      </details>
-      <details class="card note" id="appleBlock">
-        <summary>Blocks only work on home Wi-Fi</summary>
-        <p>On cellular, Beck's iPhone can still reach these apps.</p>
-        <p>To close that gap, turn off cellular data for those apps (Settings → Cellular), then lock it with Screen Time → Content &amp; Privacy → <i>Cellular Data Changes: Don't Allow</i>.</p>
-        <p><button class="link" data-dismiss="appleBlock">Don't show again</button></p>
-      </details>
-    </div>
+    <section id="musicBar" class="card music-bar music hidden" aria-label="Unblock music">
+      <div id="musicPick" class="music-pick">
+        <span class="music-label">♪ Tidal</span>
+        <div class="music-times">
+          <button data-music="15" aria-label="Unblock Tidal for 15 minutes">15m</button>
+          <button data-music="30" aria-label="Unblock Tidal for 30 minutes">30m</button>
+          <button data-music="60" aria-label="Unblock Tidal for 1 hour">1h</button>
+          <button data-music="120" aria-label="Unblock Tidal for 2 hours">2h</button>
+        </div>
+      </div>
+      <div id="musicOn" class="music-on hidden"><span id="musicText"></span><button id="musicStop">Stop</button></div>
+    </section>
 
     <section class="card mode-card">
       <div class="mode extend" data-mode="extend">
@@ -281,15 +284,6 @@
           <button id="blockMorning">Until 7 am</button>
         </div>
       </div>
-      <div class="mode music" id="musicRow">
-        <div class="mode-head"><i class="dot"></i><b>Unblock music</b><span class="sub">Tidal only, on top of any mode</span><span class="running hidden">On</span></div>
-        <div class="times">
-          <button data-music="15">15 min</button>
-          <button data-music="30">30 min</button>
-          <button data-music="60">1 hr</button>
-          <button data-music="120">2 hr</button>
-        </div>
-      </div>
       <details class="custom">
         <summary>Custom length</summary>
         <div class="custom-row">
@@ -300,6 +294,21 @@
         </div>
       </details>
     </section>
+
+    <div class="hidden" id="appleCard" style="margin-top:12px">
+      <details class="card note" id="appleExtend">
+        <summary>Screen Time on Beck's iPhone still applies</summary>
+        <p>This only changes Firewalla. On cellular, Apple Downtime and App Limits still apply.</p>
+        <p>Have Beck tap <i>Ask For More Time</i>, then approve <b>15 minutes</b> or <b>1 hour</b> to match. Apple's approvals expire on their own.</p>
+        <p><button class="link" data-dismiss="appleExtend">Don't show again</button></p>
+      </details>
+      <details class="card note" id="appleBlock">
+        <summary>Blocks only work on home Wi-Fi</summary>
+        <p>On cellular, Beck's iPhone can still reach these apps.</p>
+        <p>To close that gap, turn off cellular data for those apps (Settings → Cellular), then lock it with Screen Time → Content &amp; Privacy → <i>Cellular Data Changes: Don't Allow</i>.</p>
+        <p><button class="link" data-dismiss="appleBlock">Don't show again</button></p>
+      </details>
+    </div>
 
     <div class="label">Firewalla rules</div>
     <section class="card" style="padding:0">
@@ -463,11 +472,10 @@
     $("appleBlock").classList.toggle("hidden", !showBlock);
     var mu = status.music || {};
     var timer = mu.endsAt && mu.endsAt > Date.now();
-    $("musicNow").classList.toggle("hidden", !timer);
+    $("musicBar").classList.toggle("hidden", !(status.musicRules && status.musicRules.length));
+    $("musicPick").classList.toggle("hidden", !!timer);
+    $("musicOn").classList.toggle("hidden", !timer);
     if (timer) $("musicText").textContent = "♪ Tidal unblocked · " + fmtMin(Math.max(0, Math.round((mu.endsAt - Date.now()) / 60000))) + " left";
-    $("musicRow").classList.toggle("current", !!timer);
-    $("musicRow").querySelector(".running").classList.toggle("hidden", !timer);
-    $("musicRow").classList.toggle("hidden", !(status.musicRules && status.musicRules.length));
     document.querySelectorAll(".mode[data-mode]").forEach(function (m) {
       var current = !!s && s.kind === m.dataset.mode;
       m.classList.toggle("current", current);
