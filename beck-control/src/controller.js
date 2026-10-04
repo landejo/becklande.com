@@ -2,6 +2,8 @@ import { DurableObject } from "cloudflare:workers";
 import { Firewalla } from "./firewalla.js";
 import {
   bedtimeInfo,
+  musicWanted,
+  planMusic,
   extraMinutesToday,
   formatMinutes,
   nextExtraSince,
@@ -16,6 +18,10 @@ const RETRY_MS = 2 * 60 * 1000;
 const LOG_LIMIT = 100;
 const EXTRA_KEEP_MS = 3 * 24 * 60 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
+// Tidal's domains (Firewalla domain rules also match subdomains).
+export const MUSIC_DOMAINS = ["tidal.com", "tidalhifi.com", "wimpmusic.com"];
+// Bedtime music window: every night 8:30pm-8am covers both bedtime schedules.
+const BEDTIME_MUSIC_SCHEDULE = { cronTime: "30 20 * * *", duration: 11.5 * 60 * 60 };
 const LOGIN_LOCK_MS = 15 * 60 * 1000;
 
 // Block targets the setup screen offers (the first four are pre-ticked) (Firewalla rule target types/values).
@@ -50,7 +56,70 @@ export class Controller extends DurableObject {
   }
 
   async config() {
-    return (await this.ctx.storage.get("config")) ?? { limitRuleIds: [], homeworkRuleIds: [] };
+    return { limitRuleIds: [], homeworkRuleIds: [], musicRuleIds: [], ...((await this.ctx.storage.get("config")) ?? {}) };
+  }
+
+  // "Unblock music" timer and the music rules this app switched on.
+  async music() {
+    return { endsAt: null, owned: [], retry: false, ...((await this.ctx.storage.get("music")) ?? {}) };
+  }
+
+  // Switches the music (allow) rules on while Homework mode or an "Unblock music"
+  // timer runs, and back off afterwards (only the ones this app turned on).
+  async syncMusic() {
+    const [config, session, music] = await Promise.all([this.config(), this.session(), this.music()]);
+    if (!config.musicRuleIds.length && !music.owned.length) return;
+    const want = musicWanted(session, music, Date.now());
+    const fw = this.fw();
+    const plan = planMusic({ want, config, rules: await fw.listRules(), owned: music.owned });
+    const failed = plan.ops.length ? await this.apply(fw, plan.ops) : [];
+    // A rule that failed to switch on isn't ours; one that failed to switch off stays ours (retried).
+    music.owned = want
+      ? plan.owned.filter((id) => !failed.some((f) => f.id === id))
+      : failed.map((f) => f.id);
+    music.retry = failed.length > 0;
+    await this.ctx.storage.put("music", music);
+    for (const f of failed) await this.log(`Music: ${f.error}`, "error");
+  }
+
+  // One alarm serves both timers (mode and music) plus retries.
+  async armAlarm() {
+    const [session, music] = await Promise.all([this.session(), this.music()]);
+    const now = Date.now();
+    const times = [];
+    if (session) times.push(session.reverting ? now + RETRY_MS : session.endsAt);
+    if (music.endsAt != null) times.push(music.endsAt);
+    if (music.retry) times.push(now + RETRY_MS);
+    if (times.length) await this.ctx.storage.setAlarm(Math.max(Math.min(...times), now + 1000));
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  startMusic(minutes, by = "web") {
+    return this.exclusive(async () => {
+      const mins = validateMinutes(minutes, "extend");
+      const config = await this.config();
+      if (!config.musicRuleIds.length) throw new Error("Create the music rules in Settings first");
+      const music = await this.music();
+      music.endsAt = Date.now() + mins * 60_000;
+      await this.ctx.storage.put("music", music);
+      await this.log(`Music unblocked · ${formatMinutes(mins)}${via(by)}`);
+      await this.syncMusic();
+      await this.armAlarm();
+      return this.music();
+    });
+  }
+
+  endMusic(by = "web") {
+    return this.exclusive(async () => {
+      const music = await this.music();
+      if (music.endsAt == null) return music;
+      music.endsAt = null;
+      await this.ctx.storage.put("music", music);
+      await this.log(`Music blocked again${via(by)}`);
+      await this.syncMusic();
+      await this.armAlarm();
+      return this.music();
+    });
   }
 
   async session() {
@@ -71,11 +140,12 @@ export class Controller extends DurableObject {
   }
 
   async status() {
-    const [config, session, log, extra] = await Promise.all([
+    const [config, session, log, extra, music] = await Promise.all([
       this.config(),
       this.session(),
       this.ctx.storage.get("log"),
       this.ctx.storage.get("extra"),
+      this.music(),
     ]);
     const now = Date.now();
     const open = session?.extraSince ? [{ from: session.extraSince, to: null }] : [];
@@ -108,6 +178,10 @@ export class Controller extends DurableObject {
       config,
       limits: config.limitRuleIds.map(describe),
       homework: config.homeworkRuleIds.map(describe),
+      musicRules: config.musicRuleIds.map(describe),
+      music: { endsAt: music.endsAt, on: musicWanted(session, music, now) },
+      // Scheduled bedtime allow rules the app created ("Tidal at bedtime").
+      bedtimeMusic: rules.some((r) => (r.notes ?? "").startsWith("Beck Control allow at bedtime") && (r.status ?? "active") === "active"),
       log: (log ?? []).slice(0, 30),
       error,
     };
@@ -137,9 +211,10 @@ export class Controller extends DurableObject {
     return this.exclusive(async () => {
       const session = await this.session();
       if (session) throw new Error("Go back to normal before changing settings");
+      if ((await this.music()).owned.length) throw new Error("Stop music before changing settings");
       const config = validateConfig(input);
       await this.ctx.storage.put("config", config);
-      await this.log(`Settings saved · ${config.limitRuleIds.length} limit, ${config.homeworkRuleIds.length} block rules`);
+      await this.log(`Settings saved · ${config.limitRuleIds.length} limit, ${config.homeworkRuleIds.length} block, ${config.musicRuleIds.length} music rules`);
       return config;
     });
   }
@@ -193,6 +268,8 @@ export class Controller extends DurableObject {
         await this.log(`${n} rule${n > 1 ? "s" : ""} no longer in Firewalla; open Settings to fix`, "warn");
       }
       for (const e of session.errors) await this.log(e, "error");
+      await this.syncMusic();
+      await this.armAlarm();
       return session;
     });
   }
@@ -204,34 +281,40 @@ export class Controller extends DurableObject {
       const mins = validateMinutes(minutes, session.kind);
       session.endsAt = Math.max(session.endsAt, Date.now()) + mins * 60_000;
       await this.ctx.storage.put("session", session);
-      await this.ctx.storage.setAlarm(session.endsAt);
+      await this.armAlarm();
       await this.log(`Added ${formatMinutes(mins)}${via(by)}`);
       return session;
     });
   }
 
   end(by = "web") {
-    return this.exclusive(() => this.revert(`Back to normal${via(by)}`));
+    return this.exclusive(async () => {
+      const result = await this.revert(`Back to normal${via(by)}`);
+      await this.syncMusic();
+      await this.armAlarm();
+      return result;
+    });
   }
 
   async alarm() {
     await this.exclusive(async () => {
+      const now = Date.now();
       const session = await this.session();
-      if (!session) return;
-      if (Date.now() < session.endsAt) {
-        await this.ctx.storage.setAlarm(session.endsAt);
-        return;
+      if (session && now >= session.endsAt) await this.revert("Time's up · back to normal");
+      const music = await this.music();
+      if (music.endsAt != null && now >= music.endsAt) {
+        music.endsAt = null;
+        await this.ctx.storage.put("music", music);
+        await this.log("Music time's up");
       }
-      await this.revert("Time's up · back to normal");
+      await this.syncMusic();
+      await this.armAlarm();
     });
   }
 
   // Safety net for the cron trigger: make sure an active session always has an alarm.
   async tick() {
-    const session = await this.session();
-    if (!session) return;
-    const alarm = await this.ctx.storage.getAlarm();
-    if (alarm === null) await this.ctx.storage.setAlarm(Math.max(session.endsAt, Date.now() + 1000));
+    if ((await this.ctx.storage.getAlarm()) === null) await this.armAlarm();
   }
 
   async revert(reason) {
@@ -252,7 +335,6 @@ export class Controller extends DurableObject {
     }
     if (session.extraSince) await this.closeExtra(session.extraSince, Date.now());
     await this.ctx.storage.delete("session");
-    await this.ctx.storage.deleteAlarm();
     await this.log(reason);
     return null;
   }
@@ -267,6 +349,46 @@ export class Controller extends DurableObject {
       }
     }
     return failed;
+  }
+
+  // Creates allow rules for Tidal, scoped like an existing rule (Beck's devices):
+  // one paused set the app switches on (Homework mode, Unblock music) and one set
+  // scheduled every night for bedtime.
+  createMusicRules(templateRuleId) {
+    return this.exclusive(async () => {
+      const session = await this.session();
+      if (session) throw new Error("Go back to normal before changing settings");
+      const fw = this.fw();
+      const template = (await fw.listRules()).find((r) => r.id === templateRuleId);
+      if (!template) throw new Error("Template rule not found");
+      if (!template.scope) throw new Error("Template rule has no scope; it would affect every device");
+      const base = {
+        action: "allow",
+        direction: "bidirection",
+        ...(template.gid ? { gid: template.gid } : {}),
+        scope: template.scope,
+      };
+      const created = [];
+      const bedtime = [];
+      for (const domain of MUSIC_DOMAINS) {
+        const rule = await fw.createRule({ ...base, target: { type: "domain", value: domain }, notes: `Beck Control allow: Tidal (${domain})` });
+        if (!rule?.id) throw new Error(`Firewalla did not return an id for ${domain}`);
+        await fw.pause(rule.id);
+        created.push(rule.id);
+        const night = await fw.createRule({
+          ...base,
+          target: { type: "domain", value: domain },
+          schedule: BEDTIME_MUSIC_SCHEDULE,
+          notes: `Beck Control allow at bedtime: Tidal (${domain})`,
+        });
+        if (night?.id) bedtime.push(night.id);
+      }
+      const config = await this.config();
+      const next = validateConfig({ ...config, musicRuleIds: [...config.musicRuleIds, ...created] });
+      await this.ctx.storage.put("config", next);
+      await this.log(`Created Tidal rules · ${created.length} music, ${bedtime.length} bedtime`);
+      return { created, bedtime, config: next };
+    });
   }
 
   // Creates block rules for the chosen targets, scoped like an existing rule (e.g. the
@@ -302,6 +424,7 @@ export class Controller extends DurableObject {
       const next = validateConfig({
         limitRuleIds: config.limitRuleIds,
         homeworkRuleIds: [...config.homeworkRuleIds, ...created],
+        musicRuleIds: config.musicRuleIds,
       });
       await this.ctx.storage.put("config", next);
       await this.log(`Created ${created.length} block rules`);

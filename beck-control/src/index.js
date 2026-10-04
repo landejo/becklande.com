@@ -105,6 +105,16 @@ async function api(request, env, url) {
     }
     case "POST /api/end":
       return json({ session: await ctl.end(who) });
+    case "POST /api/music": {
+      const { minutes } = await body(request);
+      return json(await ctl.startMusic(minutes, who));
+    }
+    case "POST /api/music/end":
+      return json(await ctl.endMusic(who));
+    case "POST /api/music-rules": {
+      const { templateRuleId } = await body(request);
+      return json(await ctl.createMusicRules(templateRuleId));
+    }
     case "POST /api/homework-rules": {
       const { templateRuleId, targets } = await body(request);
       return json(await ctl.createHomeworkRules(templateRuleId, Array.isArray(targets) ? targets : []));

@@ -19,11 +19,16 @@ const BLOCKS_ON = new Set(["homework", "block"]);
 export function validateConfig(input) {
   const limitRuleIds = uniqueStrings(input?.limitRuleIds);
   const homeworkRuleIds = uniqueStrings(input?.homeworkRuleIds);
+  const musicRuleIds = uniqueStrings(input?.musicRuleIds);
   const overlap = limitRuleIds.filter((id) => homeworkRuleIds.includes(id));
   if (overlap.length) {
     throw new Error(`A rule can't be both a limit and a block: ${overlap.join(", ")}`);
   }
-  return { limitRuleIds, homeworkRuleIds };
+  const musicOverlap = musicRuleIds.filter((id) => limitRuleIds.includes(id) || homeworkRuleIds.includes(id));
+  if (musicOverlap.length) {
+    throw new Error(`A music rule can't also be a limit or block: ${musicOverlap.join(", ")}`);
+  }
+  return { limitRuleIds, homeworkRuleIds, musicRuleIds };
 }
 
 export function validateMinutes(minutes, kind = "extend") {
@@ -197,4 +202,38 @@ export function bedtimeInfo(schedule, now, timeZone) {
     // Whether this schedule starts tonight (for picking which bedtime to show).
     tonight: !days || days.includes(weekday),
   };
+}
+
+// --- Music: allow rules (e.g. Tidal) switched on by Homework mode or "Unblock music" ---
+
+/** Music is wanted while Homework mode runs or an "Unblock music" timer is active. */
+export function musicWanted(session, music, now) {
+  const homework = session?.kind === "homework" && !session.reverting;
+  return homework || (music?.endsAt != null && music.endsAt > now);
+}
+
+/**
+ * Brings the configured music (allow) rules in line with `want`.
+ * `owned` lists the rules this app switched on (so it only ever pauses those,
+ * never a rule someone turned on by hand). Returns `{ ops, owned, missing }`.
+ */
+export function planMusic({ want, config, rules, owned = [] }) {
+  const byId = new Map(rules.map((r) => [r.id, r]));
+  const ops = [];
+  const missing = [];
+  let next = [...owned];
+  if (want) {
+    for (const id of config.musicRuleIds ?? []) {
+      const rule = byId.get(id);
+      if (!rule) { missing.push(id); continue; }
+      if ((rule.status ?? "active") === "paused" && !next.includes(id)) {
+        ops.push({ id, op: "resume" });
+        next.push(id);
+      }
+    }
+  } else {
+    for (const id of next) if (byId.has(id)) ops.push({ id, op: "pause" });
+    next = [];
+  }
+  return { ops, owned: next, missing };
 }

@@ -91,6 +91,7 @@ test("config rejects a rule in both lists and dedupes", () => {
   assert.deepEqual(validateConfig({ limitRuleIds: ["a", "a", " b "], homeworkRuleIds: null }), {
     limitRuleIds: ["a", "b"],
     homeworkRuleIds: [],
+    musicRuleIds: [],
   });
 });
 
@@ -213,4 +214,43 @@ test("bedtimeInfo says whether it starts tonight", () => {
   // Wednesday: a Sun-Thu schedule applies tonight, a Fri-Sat one doesn't.
   assert.equal(bedtimeInfo({ cronTime: "30 20 * * 0,1,2,3,4", duration: 36000 }, pdt(12, 0), TZ).tonight, true);
   assert.equal(bedtimeInfo({ cronTime: "0 23 * * 5,6", duration: 30600 }, pdt(12, 0), TZ).tonight, false);
+});
+
+import { musicWanted, planMusic } from "../src/logic.js";
+
+const mConfig = { limitRuleIds: [], homeworkRuleIds: [], musicRuleIds: ["tidal", "tidalhifi"] };
+const mRules = (status = "paused") => [{ id: "tidal", status }, { id: "tidalhifi", status }];
+
+test("validateConfig keeps music rules separate from limits and blocks", () => {
+  assert.deepEqual(validateConfig({ limitRuleIds: ["a"], homeworkRuleIds: ["b"], musicRuleIds: ["c"] }).musicRuleIds, ["c"]);
+  assert.throws(() => validateConfig({ limitRuleIds: ["a"], musicRuleIds: ["a"] }), /music rule/);
+  assert.deepEqual(validateConfig({}).musicRuleIds, []);
+});
+
+test("musicWanted: homework mode or an active music timer", () => {
+  assert.equal(musicWanted({ kind: "homework" }, null, 100), true);
+  assert.equal(musicWanted({ kind: "homework", reverting: true }, null, 100), false);
+  assert.equal(musicWanted({ kind: "block" }, { endsAt: 200 }, 100), true);
+  assert.equal(musicWanted({ kind: "block" }, { endsAt: 50 }, 100), false);
+  assert.equal(musicWanted(null, null, 100), false);
+});
+
+test("planMusic resumes paused music rules and remembers them", () => {
+  const plan = planMusic({ want: true, config: mConfig, rules: mRules() });
+  assert.deepEqual(plan.ops, [{ id: "tidal", op: "resume" }, { id: "tidalhifi", op: "resume" }]);
+  assert.deepEqual(plan.owned, ["tidal", "tidalhifi"]);
+  // Already on: nothing more to do.
+  assert.deepEqual(planMusic({ want: true, config: mConfig, rules: mRules("active"), owned: plan.owned }).ops, []);
+});
+
+test("planMusic only pauses rules it switched on", () => {
+  const plan = planMusic({ want: false, config: mConfig, rules: mRules("active"), owned: ["tidal"] });
+  assert.deepEqual(plan.ops, [{ id: "tidal", op: "pause" }]);
+  assert.deepEqual(plan.owned, []);
+  // A rule someone turned on by hand is left alone.
+  assert.deepEqual(planMusic({ want: true, config: mConfig, rules: mRules("active") }).ops, []);
+});
+
+test("planMusic reports missing music rules", () => {
+  assert.deepEqual(planMusic({ want: true, config: mConfig, rules: [{ id: "tidal", status: "paused" }] }).missing, ["tidalhifi"]);
 });

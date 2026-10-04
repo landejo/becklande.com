@@ -17,7 +17,7 @@
   :root {
     --bg: #f6f6f4; --surface: #ffffff; --surface-2: #f0f0ed; --text: #18181b; --muted: #71717a; --faint: #a1a1aa;
     --line: rgba(0, 0, 0, .07);
-    --extend: #b86e00; --homework: #7c5cff; --block: #dc2626;
+    --extend: #b86e00; --homework: #7c5cff; --block: #dc2626; --music: #0d9488;
     --ok: #16a34a; --warn: #c2750c; --bad: #dc2626; --usage: #71717a;
     --radius: 16px;
   }
@@ -27,7 +27,7 @@
     :root:not([data-theme="light"]) {
       --bg: #0c0c0d; --surface: #161618; --surface-2: #202023; --text: #f4f4f5; --muted: #a1a1aa; --faint: #6b6b73;
       --line: rgba(255, 255, 255, .07);
-      --extend: #f5b041; --homework: #a68fff; --block: #f87171;
+      --extend: #f5b041; --homework: #a68fff; --block: #f87171; --music: #2dd4bf;
       --ok: #4ade80; --warn: #f5b041; --bad: #f87171; --usage: #5f5f68;
     }
   }
@@ -36,7 +36,7 @@
     color-scheme: dark;
     --bg: #0c0c0d; --surface: #161618; --surface-2: #202023; --text: #f4f4f5; --muted: #a1a1aa; --faint: #6b6b73;
     --line: rgba(255, 255, 255, .07);
-    --extend: #f5b041; --homework: #a68fff; --block: #f87171;
+    --extend: #f5b041; --homework: #a68fff; --block: #f87171; --music: #2dd4bf;
     --ok: #4ade80; --warn: #f5b041; --bad: #f87171; --usage: #5f5f68;
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -67,12 +67,15 @@
 
   /* Status */
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ok); flex: none; }
-  .normal { --mode: var(--ok); } .extend { --mode: var(--extend); } .homework { --mode: var(--homework); } .block { --mode: var(--block); }
+  .normal { --mode: var(--ok); } .extend { --mode: var(--extend); } .homework { --mode: var(--homework); } .block { --mode: var(--block); } .music { --mode: var(--music); }
   .hero { --hero-bg: color-mix(in srgb, var(--mode) 9%, var(--surface)); background: var(--hero-bg); border: 1.5px solid color-mix(in srgb, var(--mode) 55%, transparent); }
   .mode-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: clamp(26px, 8vw, 32px); font-weight: 700; letter-spacing: -.025em; line-height: 1.15; color: var(--mode); margin: 0 0 4px; }
   .mode-title .dot { width: 10px; height: 10px; background: var(--mode); box-shadow: 0 0 0 5px color-mix(in srgb, var(--mode) 22%, transparent); margin-right: 5px; }
   .big { font-size: 22px; font-weight: 600; letter-spacing: -.01em; margin: 2px 0; }
   .big .until { color: var(--muted); font-weight: 500; }
+  .music-now { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding: 6px 6px 6px 10px;
+    border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--music); background: color-mix(in srgb, var(--music) 14%, var(--surface)); }
+  .music-now button { min-height: 32px; padding: 0 12px; font-size: 14px; background: var(--surface); color: var(--text); }
   .blocked-now { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 8px 10px; border-radius: 10px; font-size: 14px; font-weight: 600;
     color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--surface)); }
   .hero .controls button[data-add] { background: var(--surface); }
@@ -190,7 +193,7 @@
   .quiet { background: var(--surface-2); color: var(--text); }
   .missing-box { margin-top: 12px; padding: 10px 12px; border-radius: 12px; font-size: 14px; color: var(--bad);
     background: color-mix(in srgb, var(--bad) 10%, var(--surface)); }
-  .setup-rule { display: grid; grid-template-columns: 1fr auto auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .setup-rule { display: grid; grid-template-columns: 1fr auto auto auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
   .setup-rule .meta { color: var(--faint); font-size: 12px; word-break: break-all; }
   .setup-rule label { font-size: 12px; color: var(--muted); display: flex; flex-direction: column; align-items: center; gap: 4px; }
   .targets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0; font-size: 14px; }
@@ -224,6 +227,7 @@
       <div id="state" class="big num hidden"></div>
       <div id="stateSub" class="sub"></div>
       <div id="blockedNow" class="blocked-now hidden"></div>
+      <div id="musicNow" class="music-now hidden"><span id="musicText"></span><button id="musicStop">Stop</button></div>
       <div id="progress" class="track hidden"><div></div></div>
       <div id="sessionControls" class="controls hidden">
         <button data-add="15">+15 min</button>
@@ -277,6 +281,15 @@
           <button id="blockMorning">Until 7 am</button>
         </div>
       </div>
+      <div class="mode music" id="musicRow">
+        <div class="mode-head"><i class="dot"></i><b>Unblock music</b><span class="sub">Tidal only, on top of any mode</span><span class="running hidden">On</span></div>
+        <div class="times">
+          <button data-music="15">15 min</button>
+          <button data-music="30">30 min</button>
+          <button data-music="60">1 hr</button>
+          <button data-music="120">2 hr</button>
+        </div>
+      </div>
       <details class="custom">
         <summary>Custom length</summary>
         <div class="custom-row">
@@ -322,6 +335,11 @@
         <div class="targets" id="targets"></div>
         <button id="createHw" class="full">Create and add as Block rules</button>
         <div id="hwErr" class="err"></div>
+
+        <h3>Music (Tidal)</h3>
+        <p class="sub">Creates allow rules for Tidal on the devices of the rule picked above: one set that Homework mode and Unblock music switch on, and one set that allows Tidal every night 8:30pm–8am.</p>
+        <button id="createMusic" class="full">Create Tidal rules</button>
+        <div id="musicErr" class="err"></div>
 
         <h3>iPhone tips</h3>
         <p class="sub">Bring back the Screen Time and Wi-Fi notes if you hid them.</p>
@@ -423,7 +441,7 @@
       $("state").innerHTML = fmtMin(left) + ' left <span class="until">· until ' + esc(fmtTime(s.endsAt)) + "</span>";
       $("stateSub").textContent = s.reverting ? "Restoring rules (retrying)…" : ({
         extend: "Bedtime & daily limit paused",
-        homework: "Limits off, fun blocked",
+        homework: status.musicRules && status.musicRules.length ? "Limits off, fun blocked, Tidal on" : "Limits off, fun blocked",
         block: "Limits stay on"
       }[s.kind] || "");
       if (s.startedAt && s.endsAt > s.startedAt) {
@@ -443,6 +461,13 @@
     $("appleCard").classList.toggle("hidden", !showExtend && !showBlock);
     $("appleExtend").classList.toggle("hidden", !showExtend);
     $("appleBlock").classList.toggle("hidden", !showBlock);
+    var mu = status.music || {};
+    var timer = mu.endsAt && mu.endsAt > Date.now();
+    $("musicNow").classList.toggle("hidden", !timer);
+    if (timer) $("musicText").textContent = "♪ Tidal unblocked · " + fmtMin(Math.max(0, Math.round((mu.endsAt - Date.now()) / 60000))) + " left";
+    $("musicRow").classList.toggle("current", !!timer);
+    $("musicRow").querySelector(".running").classList.toggle("hidden", !timer);
+    $("musicRow").classList.toggle("hidden", !(status.musicRules && status.musicRules.length));
     document.querySelectorAll(".mode[data-mode]").forEach(function (m) {
       var current = !!s && s.kind === m.dataset.mode;
       m.classList.toggle("current", current);
@@ -473,7 +498,7 @@
   function blockedNow() {
     var q = quotaRule();
     var b = status.limits.filter(function (r) { return r.bedtime && r.status === "active" && r.bedtime.active; })[0];
-    if (b) return "Internet off now · bedtime until " + b.bedtime.end;
+    if (b) return "Internet off now · bedtime until " + b.bedtime.end + (status.bedtimeMusic ? " · Tidal allowed" : "");
     if (q && q.status === "active" && q.timeUsage.used >= q.timeUsage.quota) return "Internet off now · daily limit used up";
     return "";
   }
@@ -521,6 +546,7 @@
     var list = "";
     if (status.limits.length) list += '<li class="group">Limits</li>' + status.limits.map(function (r) { return row(r, "var(--ok)"); }).join("");
     if (status.homework.length) list += '<li class="group">Blocks</li>' + status.homework.map(function (r) { return row(r, "var(--block)"); }).join("");
+    if (status.musicRules && status.musicRules.length) list += '<li class="group">Music (Tidal)</li>' + status.musicRules.map(function (r) { return row(r, "var(--music)"); }).join("");
     $("ruleList").innerHTML = list || '<li class="sub">No rules set up yet. Open Settings below.</li>';
 
     var entries = logAll ? status.log : status.log.slice(0, 5);
@@ -562,6 +588,8 @@
     var b = ev.target.closest("button");
     if (!b) return;
     if (b.dataset.start) start(b.dataset.start, Number(b.dataset.min));
+    if (b.dataset.music && b.tagName === "BUTTON") busy(api("POST", "/api/music", { minutes: Number(b.dataset.music) })
+      .then(function () { toast("Tidal unblocked · " + fmtMin(Number(b.dataset.music))); }));
     if (b.dataset.add) busy(api("POST", "/api/add", { minutes: Number(b.dataset.add) })
       .then(function () { toast("Added " + b.dataset.add + " min"); }));
     if (b.dataset.dismiss) {
@@ -607,6 +635,18 @@
   };
 
   $("logout").onclick = function () { api("POST", "/api/logout", {}).then(showLogin); };
+  $("musicStop").onclick = function () { busy(api("POST", "/api/music/end", {}).then(function () { toast("Music blocked again"); })); };
+  $("createMusic").onclick = function () {
+    var btn = this;
+    $("musicErr").textContent = "";
+    if (!$("template").value) { $("musicErr").textContent = "Pick a rule to copy devices from (above)."; return; }
+    if (!btn.classList.contains("armed")) $("musicErr").textContent = "This creates 6 Tidal allow rules on Firewalla (3 paused, 3 for bedtime).";
+    confirmTap(btn, function () {
+      api("POST", "/api/music-rules", { templateRuleId: $("template").value })
+        .then(function (r) { $("musicErr").textContent = "Created " + r.created.length + " music and " + r.bedtime.length + " bedtime rules."; loadSetup(); refresh(); })
+        .catch(function (e) { $("musicErr").textContent = e.message; });
+    });
+  };
   $("showTips").onclick = function () { setHiddenTips([]); renderState(); toast("Tips will show again"); };
   $("logMore").onclick = function () { logAll = !logAll; render(); };
 
@@ -645,17 +685,18 @@
       setupData = d;
       var present = d.rules.map(function (r) { return r.id; });
       var gone = function (ids) { return ids.filter(function (id) { return present.indexOf(id) < 0; }); };
-      var missLimit = gone(d.config.limitRuleIds), missBlock = gone(d.config.homeworkRuleIds);
-      var n = missLimit.length + missBlock.length;
+      var missLimit = gone(d.config.limitRuleIds), missBlock = gone(d.config.homeworkRuleIds), missMusic = gone(d.config.musicRuleIds || []);
+      var n = missLimit.length + missBlock.length + missMusic.length;
       $("missingRules").classList.toggle("hidden", !n);
       $("missingText").textContent = n ? (n > 1 ? n + " rules in this app no longer exist" : "1 rule in this app no longer exists") +
-        " in Firewalla (" + [missLimit.length ? missLimit.length + " limit" : "", missBlock.length ? missBlock.length + " block" : ""].filter(Boolean).join(", ") +
+        " in Firewalla (" + [missLimit.length ? missLimit.length + " limit" : "", missBlock.length ? missBlock.length + " block" : "", missMusic.length ? missMusic.length + " music" : ""].filter(Boolean).join(", ") +
         "). Remove " + (n > 1 ? "them" : "it") + " here, then recreate any you still want below." : "";
-      var lim = d.config.limitRuleIds, hw = d.config.homeworkRuleIds;
+      var lim = d.config.limitRuleIds, hw = d.config.homeworkRuleIds, mu = d.config.musicRuleIds || [];
       $("setupRules").innerHTML = d.rules.length ? d.rules.map(function (r) {
         return '<div class="setup-rule"><div>' + esc(r.label) + '<div class="meta">' + esc(describeRule(r)) + "</div></div>" +
           '<label><input type="checkbox" data-limit="' + esc(r.id) + '"' + (lim.indexOf(r.id) >= 0 ? " checked" : "") + ">Limit</label>" +
-          '<label><input type="checkbox" data-hw="' + esc(r.id) + '"' + (hw.indexOf(r.id) >= 0 ? " checked" : "") + ">Block</label></div>";
+          '<label><input type="checkbox" data-hw="' + esc(r.id) + '"' + (hw.indexOf(r.id) >= 0 ? " checked" : "") + ">Block</label>" +
+          '<label><input type="checkbox" data-music="' + esc(r.id) + '"' + (mu.indexOf(r.id) >= 0 ? " checked" : "") + ">Music</label></div>";
       }).join("") : "No rules found on Firewalla.";
       $("template").innerHTML = '<option value="">Copy devices from rule…</option>' + d.rules.filter(function (r) { return r.scope; })
         .map(function (r) {
@@ -674,7 +715,7 @@
     confirmTap(btn, function () {
       var present = setupData.rules.map(function (r) { return r.id; });
       var keep = function (ids) { return ids.filter(function (id) { return present.indexOf(id) >= 0; }); };
-      api("POST", "/api/config", { limitRuleIds: keep(setupData.config.limitRuleIds), homeworkRuleIds: keep(setupData.config.homeworkRuleIds) })
+      api("POST", "/api/config", { limitRuleIds: keep(setupData.config.limitRuleIds), homeworkRuleIds: keep(setupData.config.homeworkRuleIds), musicRuleIds: keep(setupData.config.musicRuleIds || []) })
         .then(function () { toast("Missing rules removed"); loadSetup(); refresh(); })
         .catch(function (e) { $("setupErr").textContent = e.message; });
     });
@@ -685,7 +726,7 @@
       return Array.prototype.map.call(document.querySelectorAll("input[data-" + attr + "]:checked"), function (x) { return x.getAttribute("data-" + attr); });
     };
     $("setupErr").textContent = "";
-    api("POST", "/api/config", { limitRuleIds: ids("limit"), homeworkRuleIds: ids("hw") })
+    api("POST", "/api/config", { limitRuleIds: ids("limit"), homeworkRuleIds: ids("hw"), musicRuleIds: ids("music") })
       .then(function () { $("setupErr").textContent = "Saved."; return refresh(); })
       .catch(function (e) { $("setupErr").textContent = e.message; });
   };
