@@ -1,16 +1,16 @@
-// Service worker: only shows "Beck is asking" notifications. It caches nothing.
+// Service worker: only shows notifications. It caches nothing.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 
 self.addEventListener("push", (e) => {
   e.waitUntil((async () => {
-    let body = "Open to answer.";
+    let notice = null;
     try {
-      const res = await fetch("/api/request", { credentials: "same-origin" });
-      const { request } = await res.json();
-      if (request) body = `${request.minutes} min${request.kind === "homework" ? " of homework time" : ""}: ${request.reason}`;
+      const res = await fetch("/api/notice", { credentials: "same-origin" });
+      notice = (await res.json()).notice;
     } catch {}
-    await self.registration.showNotification("Beck is asking for more time", { body, tag: "beck-request", icon: "/apple-touch-icon.png" });
+    const { title, body, tag } = notice ?? { title: "Beck Mission Control", body: "Open to see what's new.", tag: "notice" };
+    await self.registration.showNotification(title, { body, tag, icon: "/apple-touch-icon.png" });
   })());
 });
 

@@ -118,31 +118,35 @@ function uniqueStrings(list) {
 export const LIMITS_OFF_KINDS = ["extend", "homework"];
 
 /**
- * When the limits went off, for a session of `kind` replacing `current`.
- * Switching between Limits off and Homework keeps the original start;
- * Block fun (limits on) has none.
+ * When the current limits-off stretch began, for a session of `kind` replacing `current`.
+ * Switching between Limits off and Homework begins a new one, so the history can tell
+ * them apart. Block fun (limits on) has none.
  */
 export function nextExtraSince(current, kind, now) {
   if (!LIMITS_OFF_KINDS.includes(kind)) return null;
-  return current?.extraSince ?? now;
+  return current?.kind === kind ? current.extraSince ?? now : now;
 }
 
 /** Midnight (as a timestamp) of the day containing `ts` in `timeZone`. */
 export function startOfDay(ts, timeZone) {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-    })
-      .formatToParts(new Date(ts))
-      .map((p) => [p.type, p.value]),
-  );
-  // Wall-clock time since midnight; off by an hour only on DST-change days.
-  const sinceMidnight = ((+parts.hour * 60 + +parts.minute) * 60 + +parts.second) * 1000 + (ts % 1000);
-  return ts - sinceMidnight;
+  const sinceMidnight = (t) => {
+    const parts = Object.fromEntries(
+      new Intl.DateTimeFormat("en-US", {
+        timeZone,
+        hourCycle: "h23",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      })
+        .formatToParts(new Date(t))
+        .map((p) => [p.type, p.value]),
+    );
+    return ((+parts.hour * 60 + +parts.minute) * 60 + +parts.second) * 1000 + (t % 1000);
+  };
+  const start = ts - sinceMidnight(ts);
+  // On a clock-change day that lands an hour early (11pm) or late (1am): step to midnight.
+  const off = sinceMidnight(start);
+  return off > 12 * 3600_000 ? start + 24 * 3600_000 - off : start - off;
 }
 
 /**

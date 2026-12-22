@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  BUDGET_DEFAULTS, budgetState, currentRequest, minutesBetween, startOfWeek, trimLedger, validateBudget, validateRequest, weeklyHistory,
+  BUDGET_DEFAULTS, budgetState, currentRequest, minutesBetween, startOfWeek, trimLedger, validateBudget, validateRequest,
 } from "../src/budget.js";
 import { createVapidKeys, sendPush, validEndpoint } from "../src/push.js";
 
@@ -61,11 +61,6 @@ test("stopping early gives the rest back", () => {
   const ledger = trimLedger([used(at(20), 15), used(at(20, 15), 15)], at(20, 10));
   assert.equal(minutesBetween(ledger, 0, Infinity), 10);
   assert.equal(state({ now: at(20, 10), ledger }).available, 20);
-});
-
-test("weeklyHistory, newest first", () => {
-  const h = weeklyHistory([used(at(20, 0, 12), 30), used(at(20, 0, 6), 25)], at(21), TZ, 3);
-  assert.deepEqual(h.map((w) => w.minutes), [30, 25, 0]);
 });
 
 test("validation", () => {

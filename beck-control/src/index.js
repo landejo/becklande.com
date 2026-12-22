@@ -48,7 +48,7 @@ export default {
     }
   },
 
-  // Cron safety net: re-arms the session alarm if it ever went missing.
+  // Cron: re-arms a missing session alarm and checks for forgotten limits.
   async scheduled(_event, env) {
     await controller(env).tick();
   },
@@ -110,8 +110,12 @@ async function api(request, env, url) {
   switch (route) {
     case "GET /api/status":
       return json(await ctl.status());
-    case "GET /api/request":
-      return json({ request: (await ctl.parentBudget()).request });
+    case "GET /api/notice":
+      return json({ notice: await ctl.notice() });
+    case "GET /api/history":
+      return json(await ctl.history());
+    case "POST /api/left-off":
+      return json(await ctl.answerLeftOff((await body(request)).turnOn === true, who));
     case "POST /api/request": {
       const { id, approve, minutes } = await body(request);
       return json(await ctl.answer(id, approve === true, minutes, who));

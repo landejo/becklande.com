@@ -19,19 +19,17 @@ import {
 import {
   ASK_AGAIN_MS,
   BUDGET_DEFAULTS,
-  LEDGER_KEEP_MS,
   budgetState,
   currentRequest,
   trimLedger,
   validateBudget,
   validateRequest,
-  weeklyHistory,
 } from "./budget.js";
+import { HISTORY_KEEP_MS, historyWeeks, leftOffIds, leftOffToNotify, trackLeftOff } from "./history.js";
 import { createVapidKeys, sendPush, validEndpoint } from "./push.js";
 
 const RETRY_MS = 2 * 60 * 1000;
 const LOG_LIMIT = 100;
-const EXTRA_KEEP_MS = 3 * 24 * 60 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 5;
 // Tidal's domains (Firewalla domain rules also match subdomains).
 export const MUSIC_DOMAINS = ["tidal.com", "tidalhifi.com", "wimpmusic.com"];
@@ -155,20 +153,21 @@ export class Controller extends DurableObject {
   }
 
   // Records a finished stretch of "limits off" time (Limits off / Homework mode).
-  async closeExtra(from, to) {
-    const extra = ((await this.ctx.storage.get("extra")) ?? []).filter((x) => x.to > to - EXTRA_KEEP_MS);
-    extra.push({ from, to });
+  async closeExtra({ extraSince: from, kind }, to) {
+    const extra = ((await this.ctx.storage.get("extra")) ?? []).filter((x) => x.to > to - HISTORY_KEEP_MS);
+    extra.push({ from, to, kind });
     await this.ctx.storage.put("extra", extra);
   }
 
   async status() {
-    const [config, session, log, extra, music, budget] = await Promise.all([
+    const [config, session, log, extra, music, budget, known] = await Promise.all([
       this.config(),
       this.session(),
       this.ctx.storage.get("log"),
       this.ctx.storage.get("extra"),
       this.music(),
       this.parentBudget(),
+      this.leftOff(),
     ]);
     const now = Date.now();
     const open = session?.extraSince ? [{ from: session.extraSince, to: null }] : [];
@@ -194,8 +193,13 @@ export class Controller extends DurableObject {
         bedtime: r && !r.timeUsage ? bedtimeInfo(r.schedule, now, tz) : null,
       };
     };
+    // Limits that were off at the last check and still are.
+    const leftOff = leftOffIds(known, now, session)
+      .filter((id) => byId.get(id)?.status === "paused")
+      .map((id) => ({ label: ruleLabel(byId.get(id)), since: known[id].since }));
     return {
       now,
+      leftOff,
       ...budget,
       extraToday,
       session,
@@ -273,8 +277,8 @@ export class Controller extends DurableObject {
       changes: plan.changes,
       errors: [],
     };
-    // Switching to Block fun turns the limits back on: the extra time stops here.
-    if (current?.extraSince && !session.extraSince) await this.closeExtra(current.extraSince, now);
+    // Switching modes ends the limits-off stretch so far (Block fun turns the limits back on).
+    if (current?.extraSince && session.extraSince !== current.extraSince) await this.closeExtra(current, now);
     // A parent's mode replaces Beck's own time: what he hadn't used yet goes back.
     if (by !== "beck") await this.trimBudget(now);
     await this.ctx.storage.put("session", session);
@@ -357,9 +361,65 @@ export class Controller extends DurableObject {
     });
   }
 
-  // Safety net for the cron trigger: make sure an active session always has an alarm.
+  // Cron, every 30 minutes: make sure an active session still has its alarm, then look
+  // for limits someone switched off in the Firewalla app and forgot.
   async tick() {
     if ((await this.ctx.storage.getAlarm()) === null) await this.armAlarm();
+    const notify = await this.exclusive(async () => {
+      const now = Date.now();
+      const rules = await this.fw().listRules();
+      const [known, config, session] = await Promise.all([this.leftOff(), this.config(), this.session()]);
+      const next = trackLeftOff({ known, rules, config, session, now });
+      const ids = leftOffToNotify(next, now, session);
+      for (const id of ids) next[id].notifiedAt = now;
+      await this.ctx.storage.put("leftOff", next);
+      return ids.map((id) => ruleLabel(rules.find((r) => r.id === id)));
+    });
+    if (!notify.length) return;
+    await this.log(`Still off in Firewalla: ${notify.join(", ")}`, "warn");
+    await this.notifyParents({
+      title: notify.length > 1 ? "Some of Beck's limits are still off" : "One of Beck's limits is still off",
+      body: `${notify.join(", ")}. Open to turn ${notify.length > 1 ? "them" : "it"} back on.`,
+      tag: "left-off",
+    });
+  }
+
+  async leftOff() {
+    return (await this.ctx.storage.get("leftOff")) ?? {};
+  }
+
+  // Answers the "still off" card: turn those limits back on, or leave them off without
+  // more reminders (until they've been back on once).
+  answerLeftOff(turnOn, by = "web") {
+    return this.exclusive(async () => {
+      const known = await this.leftOff();
+      const ids = leftOffIds(known, Date.now(), await this.session());
+      if (!ids.length) return { ok: true };
+      if (turnOn) {
+        const failed = await this.apply(this.fw(), ids.map((id) => ({ id, op: "resume" })));
+        for (const id of ids) if (!failed.some((f) => f.id === id)) delete known[id];
+        await this.ctx.storage.put("leftOff", known);
+        if (failed.length) throw new Error(failed.map((f) => f.error).join("\n"));
+        await this.log(`Limits turned back on${via(by)}`);
+      } else {
+        for (const id of ids) known[id].ignored = true;
+        await this.ctx.storage.put("leftOff", known);
+        await this.log(`Limits left off; no more reminders${via(by)}`);
+      }
+      return { ok: true };
+    });
+  }
+
+  async history() {
+    const [session, extra, ledger, asks] = await Promise.all([
+      this.session(),
+      this.ctx.storage.get("extra"),
+      this.ledger(),
+      this.ctx.storage.get("asks"),
+    ]);
+    const open = session?.extraSince ? [{ from: session.extraSince, to: null, kind: session.kind }] : [];
+    const weeks = historyWeeks({ extra: [...(extra ?? []), ...open], ledger, asks: asks ?? [], now: Date.now(), timeZone: this.tz() });
+    return { weeks, timeZone: this.tz() };
   }
 
   async revert(reason) {
@@ -378,7 +438,7 @@ export class Controller extends DurableObject {
       for (const f of failed) await this.log(`Restore failed, retrying: ${f.error}`, "error");
       return session;
     }
-    if (session.extraSince) await this.closeExtra(session.extraSince, Date.now());
+    if (session.extraSince) await this.closeExtra(session, Date.now());
     await this.ctx.storage.delete("session");
     await this.log(reason);
     return null;
@@ -539,17 +599,16 @@ export class Controller extends DurableObject {
     });
   }
 
-  // The parents' view: settings, where the budget stands, recent weeks, any request.
+  // The parents' view: settings, where the budget stands, any request.
   async parentBudget() {
-    const [settings, state, ledger, request, pass] = await Promise.all([
+    const [settings, state, request, pass] = await Promise.all([
       this.budget(),
       this.session().then((s) => this.budgetNow(s)),
-      this.ledger(),
       this.request(),
       this.beckPass(),
     ]);
     return {
-      budget: { settings, state, weeks: weeklyHistory(ledger, Date.now(), this.tz()), passcodeSet: !!pass },
+      budget: { settings, state, passcodeSet: !!pass },
       request: request?.status === "pending" ? request : null,
     };
   }
@@ -621,7 +680,7 @@ export class Controller extends DurableObject {
       }
       const now = Date.now();
       const from = session ? Math.max(session.endsAt, now) : now;
-      const ledger = (await this.ledger()).filter((x) => x.to > now - LEDGER_KEEP_MS);
+      const ledger = (await this.ledger()).filter((x) => x.to > now - HISTORY_KEEP_MS);
       await this.ctx.storage.put("ledger", [...ledger, { from, to: from + mins * 60_000 }]);
       try {
         if (session) {
@@ -658,11 +717,23 @@ export class Controller extends DurableObject {
       if (last?.status === "denied" && now - last.answeredAt < ASK_AGAIN_MS) {
         throw new Error("The answer was no. You can ask again in a few minutes.");
       }
-      await this.ctx.storage.put("request", { ...wanted, id: crypto.randomUUID(), ts: now, status: "pending" });
+      await this.saveRequest({ ...wanted, id: crypto.randomUUID(), ts: now, status: "pending" });
       await this.log(`Beck asked for ${formatMinutes(wanted.minutes)}${wanted.kind === "homework" ? " of homework time" : ""}: ${wanted.reason}`);
-      this.ctx.waitUntil(this.notifyParents());
+      this.ctx.waitUntil(this.notifyParents({
+        title: "Beck is asking for more time",
+        body: `${wanted.minutes} min${wanted.kind === "homework" ? " of homework time" : ""}: ${wanted.reason}`,
+        tag: "beck-request",
+      }));
       return this.beckStatus();
     });
+  }
+
+  // The current request, plus a short record of it for the history (without the reason).
+  async saveRequest(request) {
+    await this.ctx.storage.put("request", request);
+    const asks = ((await this.ctx.storage.get("asks")) ?? []).filter((a) => a.id !== request.id && a.ts > Date.now() - HISTORY_KEEP_MS);
+    const { id, ts, kind, minutes, status } = request;
+    await this.ctx.storage.put("asks", [...asks, { id, ts, kind, minutes, status }]);
   }
 
   // The id makes sure the answer goes to the request the parent was looking at.
@@ -678,7 +749,7 @@ export class Controller extends DurableObject {
         else await this.startNow(request.kind, mins, by);
         request.minutes = mins;
       }
-      await this.ctx.storage.put("request", { ...request, status: approve ? "approved" : "denied", answeredAt: Date.now() });
+      await this.saveRequest({ ...request, status: approve ? "approved" : "denied", answeredAt: Date.now() });
       await this.log(approve ? "Beck's request approved" : "Beck's request declined");
       return { ok: true };
     });
@@ -708,7 +779,13 @@ export class Controller extends DurableObject {
     });
   }
 
-  async notifyParents() {
+  // What the last notification was about; the phone's service worker reads it when woken.
+  async notice() {
+    return (await this.ctx.storage.get("notice")) ?? null;
+  }
+
+  async notifyParents(notice) {
+    await this.ctx.storage.put("notice", notice);
     const subs = (await this.ctx.storage.get("subs")) ?? [];
     if (!subs.length) return;
     const keys = await this.vapid();

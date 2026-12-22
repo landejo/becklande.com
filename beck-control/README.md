@@ -7,6 +7,8 @@ A one-screen phone app for evening screen-time extensions. One tap changes the r
 - **Block fun 30 min / 1 h / 2 h / until 7 am**: switches the block rules on and leaves the limits alone. Use it any time, e.g. homework in the afternoon. Runs up to 24 h, then switches off by itself.
 - **+15 / +30 / Back to normal** while a session is running.
 - **Beck's page** (`/beck`): he sees his time, spends a weekly extra-time budget without asking, and asks for more. Off until you set it up.
+- **Extra time history**: for each day, minutes from his budget, minutes you gave and homework time, plus how often he asked in the app. Kept for 90 days.
+- **Forgotten-limit alert**: if a limit is paused in the Firewalla app and still off 25–60 minutes later, the parents' phones get a notification and the page offers **Turn back on** or **Leave off** (no more reminders). Otherwise it reminds once a day. Pauses that Firewalla ends by itself are ignored.
 - Shows the time-limit usage, each rule's live status and an activity log.
 - Apple Screen Time is **not** controlled (Apple has no API for it). The page reminds you to approve Beck's *Ask For More Time* request for the same length; Apple's approvals expire on their own.
 
@@ -18,6 +20,7 @@ It runs as a Cloudflare Worker (free plan). Your Firewalla token stays in Cloudf
 - `src/controller.js`: a Durable Object, a single stateful instance with its own storage and timer. It holds the setup, the active session and the log. Its **alarm** ends the session on time. If Firewalla is unreachable at that moment, it retries every 2 minutes until the limits are back on. A cron job every 30 minutes re-arms the alarm if it ever goes missing.
 - `src/logic.js`: pure planning logic, unit tested. A session records only the changes it actually made. Ending it restores exactly what was there before, and it never touches a rule you had already paused by hand.
 - `src/budget.js`: the weekly budget rules (limits, latest time, Monday reset, refunds), unit tested.
+- `src/history.js`: the history totals and the forgotten-limit check, unit tested. The check runs from the 30-minute cron job.
 - `src/push.js`, `src/sw.txt`: phone notifications when Beck asks. The notification itself carries no details; the phone fetches them from this app.
 - `src/firewalla.js`: a minimal MSP API v2 client (`GET /v2/rules`, `POST /v2/rules`, `POST /v2/rules/{id}/pause|resume`).
 

@@ -9,7 +9,6 @@ const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
 // Budget time can't be used overnight: only from 8am to that night's latest time.
 export const EARLIEST = 8 * 60;
-export const LEDGER_KEEP_MS = 60 * DAY;
 export const REQUEST_TTL_MS = 60 * MIN;
 export const ASK_AGAIN_MS = 10 * MIN;
 
@@ -92,18 +91,6 @@ export function budgetState({ budget, ledger, now, timeZone, endsAt = null, lock
 /** Stops budget time at `now`: running intervals are trimmed, ones that haven't begun dropped. */
 export function trimLedger(ledger, now) {
   return ledger.filter((x) => x.from < now).map((x) => (x.to > now ? { ...x, to: now } : x));
-}
-
-/** Budget minutes used in each of the last `weeks` weeks, newest first. */
-export function weeklyHistory(ledger, now, timeZone, weeks = 5) {
-  const out = [];
-  let end = Infinity;
-  for (let i = 0; i < weeks; i++) {
-    const start = startOfWeek(now, timeZone, i);
-    out.push({ start, minutes: minutesBetween(ledger, start, end) });
-    end = start;
-  }
-  return out;
 }
 
 export function validateRequest(input) {

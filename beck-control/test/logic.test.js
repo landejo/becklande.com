@@ -155,11 +155,15 @@ const MIN = 60_000;
 
 test("startOfDay is local midnight", () => {
   assert.equal(startOfDay(EVENING, TZ), Date.UTC(2026, 8, 30, 7, 0, 0)); // 00:00 PDT
+  // Clock-change days: Nov 1 2026 (back) and Mar 14 2027 (forward), both seen from the evening.
+  assert.equal(startOfDay(Date.UTC(2026, 10, 2, 4), TZ), Date.UTC(2026, 10, 1, 7));
+  assert.equal(startOfDay(Date.UTC(2027, 2, 15, 3), TZ), Date.UTC(2027, 2, 14, 8));
 });
 
-test("nextExtraSince: starts, carries over, and stops for Block fun", () => {
+test("nextExtraSince: starts, carries over, starts again on a switch, and stops for Block fun", () => {
   assert.equal(nextExtraSince(null, "extend", 100), 100);
-  assert.equal(nextExtraSince({ kind: "extend", extraSince: 50 }, "homework", 100), 50);
+  assert.equal(nextExtraSince({ kind: "extend", extraSince: 50 }, "extend", 100), 50);
+  assert.equal(nextExtraSince({ kind: "extend", extraSince: 50 }, "homework", 100), 100);
   assert.equal(nextExtraSince({ kind: "block" }, "extend", 100), 100);
   assert.equal(nextExtraSince({ kind: "extend", extraSince: 50 }, "block", 100), null);
 });

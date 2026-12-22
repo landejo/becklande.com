@@ -186,6 +186,19 @@
   .err { color: var(--bad); font-size: 14px; margin-top: 10px; white-space: pre-wrap; }
   .err:empty { display: none; }
 
+  /* Extra time history */
+  .history { padding: 0 16px 14px; }
+  .history table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .history caption { text-align: left; font-weight: 600; padding: 16px 0 4px; }
+  .history caption span { display: block; font-weight: 400; color: var(--muted); }
+  .history th { font-weight: 500; color: var(--muted); text-align: right; }
+  .history th:first-child { text-align: left; }
+  .history td { text-align: right; }
+  .history th, .history td { padding: 6px 0 6px 8px; border-top: 1px solid var(--line); }
+  .history th:first-child { padding-left: 0; }
+  .history thead th { border-top: 0; }
+  .history tfoot td, .history tfoot th { font-weight: 600; color: var(--text); }
+
   /* Beck's request and budget */
   .request { margin-bottom: 10px; border: 1.5px solid var(--extend); }
   .request b { font-size: 18px; }
@@ -248,6 +261,15 @@
         <select id="requestMin" aria-label="Minutes to give"></select>
         <button class="yes" id="requestYes">Approve</button>
         <button id="requestNo">Not now</button>
+      </div>
+    </section>
+
+    <section id="leftOffCard" class="card request hidden" aria-live="polite">
+      <b id="leftOffTitle"></b>
+      <p id="leftOffText"></p>
+      <div class="request-actions">
+        <button class="yes" id="leftOffOn">Turn back on</button>
+        <button id="leftOffIgnore">Leave off</button>
       </div>
     </section>
 
@@ -341,6 +363,14 @@
       </details>
     </section>
 
+    <div class="label">Extra time history</div>
+    <section class="card" style="padding:0">
+      <details class="rules" id="history">
+        <summary>By day and week</summary>
+        <div id="historyBody" class="history"></div>
+      </details>
+    </section>
+
     <div class="label">Activity</div>
     <section class="card" style="padding:0">
       <ul class="list log" id="log"></ul>
@@ -388,10 +418,9 @@
         <p class="sub" style="margin-top:16px">Bedtime and the daily limit would block his page too. This creates one Firewalla rule that always allows it, on the devices of the rule picked under Create block rules.</p>
         <button id="allowPage" class="full">Keep Beck's page reachable</button>
         <div id="allowErr" class="err"></div>
-        <div id="budgetWeeks" class="sub" style="margin-top:12px"></div>
 
         <h3>Notifications</h3>
-        <p class="sub">Get a notification on this phone when Beck asks for more time.</p>
+        <p class="sub">Get a notification on this phone when Beck asks for more time, or when a limit was switched off in the Firewalla app and is still off.</p>
         <button id="pushOn" class="quiet full">Turn on notifications</button>
         <div id="pushErr" class="err"></div>
 
@@ -538,14 +567,19 @@
   }
   function quotaRule() { return status.limits.filter(function (r) { return r.timeUsage && r.timeUsage.quota; })[0]; }
 
-  // "8:30pm bedtime and the 2h 45m daily limit are on." from the rules' actual settings.
+  // "8:30pm bedtime and the 2h 45m daily limit are on." from the rules' actual settings,
+  // plus a second sentence for any that are switched off.
   function limitsSentence() {
-    var b = bedtimeRule(), q = quotaRule(), parts = [];
-    if (b) parts.push(b.bedtime.start + " bedtime");
-    if (q) parts.push((b ? "the " : "") + fmtMin(q.timeUsage.quota) + " daily limit");
-    if (!parts.length) return "Bedtime and the daily limit are on.";
-    var text = parts.join(" and ");
-    return text.charAt(0).toUpperCase() + text.slice(1) + (parts.length > 1 ? " are on." : " is on.");
+    var b = bedtimeRule(), q = quotaRule(), on = [], off = [];
+    if (b) (b.status === "active" ? on : off).push(b.bedtime.start + " bedtime");
+    if (q) (q.status === "active" ? on : off).push(fmtMin(q.timeUsage.quota) + " daily limit");
+    if (!on.length && !off.length) {
+      return status.limits.some(function (r) { return r.status !== "active"; }) ? "Some limits are off." : "Bedtime and the daily limit are on.";
+    }
+    var say = function (list, word) {
+      return list.length ? list.join(" and the ") + (list.length > 1 ? " are " : " is ") + word + "." : "";
+    };
+    return (say(on, "on") + " " + say(off, "off")).trim();
   }
 
   // Why Beck's internet is off right now, or "" if it isn't.
@@ -594,6 +628,7 @@
     }
     $("usage").innerHTML = usage;
     renderRequest();
+    renderLeftOff();
 
     $("rulesSummary").innerHTML = rulesSummary();
     function row(r, onColor) {
@@ -644,6 +679,42 @@
     busy(api("POST", "/api/request", { id: shownRequest, approve: approve, minutes: Number($("requestMin").value) })
       .then(function () { toast(approve ? "Approved" : "Declined"); }));
   }
+  // Limits someone paused in the Firewalla app and didn't turn back on.
+  function renderLeftOff() {
+    var off = status.leftOff || [];
+    $("leftOffCard").classList.toggle("hidden", !off.length);
+    if (!off.length) return;
+    var since = new Date(Math.min.apply(null, off.map(function (r) { return r.since; })));
+    var today = since.toDateString() === new Date().toDateString();
+    $("leftOffTitle").textContent = off.length > 1 ? off.length + " limits are still off" : "A limit is still off";
+    $("leftOffText").textContent = off.map(function (r) { return r.label; }).join(", ") + ". Switched off in the Firewalla app, since at least " +
+      (today ? "" : since.toLocaleDateString([], { month: "short", day: "numeric" }) + ", ") + fmtTime(since) + ".";
+  }
+  function answerLeftOff(turnOn) {
+    busy(api("POST", "/api/left-off", { turnOn: turnOn }).then(function () { toast(turnOn ? "Limits back on" : "Left off, no more reminders"); }));
+  }
+  $("leftOffOn").onclick = function () { answerLeftOff(true); };
+  $("leftOffIgnore").onclick = function () { answerLeftOff(false); };
+
+  // History, loaded when opened.
+  function loadHistory() {
+    api("GET", "/api/history").then(function (h) {
+      var day = function (ts, o) { o.timeZone = h.timeZone; return new Date(ts).toLocaleDateString([], o); };
+      var cell = function (m) { return "<td>" + (m ? fmtMin(m) : "–") + "</td>"; };
+      var cells = function (x) { return cell(x.budget) + cell(x.given) + cell(x.homework); };
+      var html = h.weeks.map(function (w, i) {
+        var facts = [w.nights === 1 ? "1 day with extra time" : w.nights + " days with extra time"];
+        if (w.asked) facts.push("asked " + (w.asked === 1 ? "once" : w.asked + " times") + ", " + w.approved + " approved");
+        return "<table><caption>" + (i ? "Week of " + day(w.start, { month: "short", day: "numeric" }) : "This week") + "<span>" + facts.join(" · ") +
+          '</span></caption><thead><tr><th scope="col">Day</th><th scope="col">His budget</th><th scope="col">You gave</th><th scope="col">Homework</th></tr></thead><tbody>' +
+          w.days.map(function (d) { return '<tr><th scope="row">' + day(d.start, { weekday: "short" }) + "</th>" + cells(d) + "</tr>"; }).join("") +
+          '</tbody><tfoot><tr><th scope="row">Total</th>' + cells(w) + "</tr></tfoot></table>";
+      }).join("");
+      $("historyBody").innerHTML = html;
+    }).catch(function (e) { $("historyBody").textContent = e.message; });
+  }
+  $("history").addEventListener("toggle", function () { if ($("history").open) loadHistory(); });
+
   $("requestYes").onclick = function () { answer(true); };
   $("requestNo").onclick = function () { answer(false); };
 
@@ -773,10 +844,6 @@
     fillSelect("budgetSchool", range(1080, 1425, 15), b.settings.latestSchool, clockText);
     fillSelect("budgetWeekend", range(1080, 1425, 15), b.settings.latestWeekend, clockText);
     $("beckPass").placeholder = b.passcodeSet ? "Leave blank to keep the current one" : "At least 4 characters";
-    var used = b.weeks.some(function (w) { return w.minutes > 0; });
-    $("budgetWeeks").innerHTML = used ? "<b>Budget used</b><br>" + b.weeks.map(function (w, i) {
-      return (i ? "Week of " + new Date(w.start).toLocaleDateString([], { month: "short", day: "numeric" }) : "This week") + ": " + fmtMin(w.minutes);
-    }).join("<br>") : "";
   }
   $("saveBudget").onclick = function () {
     $("budgetErr").textContent = "";
