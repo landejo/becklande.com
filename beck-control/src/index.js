@@ -123,6 +123,8 @@ async function api(request, env, url) {
       if (code && (await safeEqual(code, requireSecret(env, "APP_PASSCODE")))) throw new Error("Pick a different passcode from yours");
       return json(await ctl.saveBudget(input, code ? await beckHash(env, code) : null));
     }
+    case "POST /api/beck-page-rule":
+      return json(await ctl.allowBeckPage((await body(request)).templateRuleId, url.hostname));
     case "GET /api/push":
       return json(await ctl.pushKey());
     case "POST /api/push": {

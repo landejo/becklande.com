@@ -81,8 +81,9 @@ In the MSP portal: **MSP Settings → MSP API → Create New Token**. It needs w
 ### 4. Beck's page (optional)
 
 1. In **Settings → Beck's page**, pick the budget (default 90 min a week, 30 min a day, no later than 9:30pm Sun–Thu and 11:30pm Fri–Sat), choose a passcode for Beck that isn't yours, tick the box and save.
-2. On Beck's devices, open `https://<your-worker>/beck` and sign in with his passcode.
-3. On each parent's phone, open the app from its Home Screen icon and tap **Settings → Turn on notifications**. If the icon was added before this feature existed, remove it and add it again first.
+2. Tap **Keep Beck's page reachable** twice. Bedtime and a used-up daily limit block his whole connection, including this page; this creates one Firewalla rule that always allows it. Check it works after bedtime *and* once the daily limit is used up.
+3. On Beck's devices, open `https://<your-worker>/beck` and sign in with his passcode.
+4. On each parent's phone, open the app from its Home Screen icon and tap **Settings → Turn on notifications**. If the icon was added before this feature existed, remove it and add it again first.
 
 How it behaves:
 
@@ -92,7 +93,7 @@ How it behaves:
 - **Back to normal** during his budget time also turns the budget off until the next day. Saving Beck's page again turns it back on.
 - A request expires after an hour. After a "Not now" he can ask again in 10 minutes.
 - His sign-in can't reach any parent control. A new passcode signs him out everywhere.
-- The bedtime rule must not block this site on his devices, or he can't reach his page after bedtime. If it does, add an allow rule for the site's address, or have him start his time before bedtime.
+- Apple's own evening schedule can still block the browser on his iPhone and MacBooks. Allow this site or his browser there, or have him start his time first.
 
 ### Cellular gap for blocks
 

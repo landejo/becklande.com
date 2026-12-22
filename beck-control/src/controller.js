@@ -436,6 +436,34 @@ export class Controller extends DurableObject {
     });
   }
 
+  // An always-on allow rule for this site, scoped like an existing rule (Beck's devices).
+  // Without it, bedtime and a used-up daily limit would block his page too.
+  allowBeckPage(templateRuleId, host) {
+    return this.exclusive(async () => {
+      const fw = this.fw();
+      const rules = await fw.listRules();
+      const template = rules.find((r) => r.id === templateRuleId);
+      if (!template) throw new Error("Template rule not found");
+      if (!template.scope) throw new Error("Template rule has no scope; it would affect every device");
+      const same = (r) => r.action === "allow" && r.target?.value === host && r.scope?.value === template.scope.value;
+      const existing = rules.find(same);
+      if (existing) {
+        if (existing.status === "paused") await fw.resume(existing.id);
+        return { created: false };
+      }
+      await fw.createRule({
+        action: "allow",
+        direction: "bidirection",
+        ...(template.gid ? { gid: template.gid } : {}),
+        scope: template.scope,
+        target: { type: "domain", value: host },
+        notes: "Beck Control allow: Beck's page",
+      });
+      await this.log("Created a rule that keeps Beck's page reachable");
+      return { created: true };
+    });
+  }
+
   // Creates block rules for the chosen targets, scoped like an existing rule (e.g. the
   // bedtime rule, which already targets Beck's devices), then pauses them so they only
   // switch on during homework or block-fun sessions.

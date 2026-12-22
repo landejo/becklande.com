@@ -385,6 +385,9 @@
         <label class="field">Beck's passcode <input id="beckPass" type="password" autocomplete="new-password" minlength="4"></label>
         <button id="saveBudget" class="primary full">Save Beck's page</button>
         <div id="budgetErr" class="err"></div>
+        <p class="sub" style="margin-top:16px">Bedtime and the daily limit would block his page too. This creates one Firewalla rule that always allows it, on the devices of the rule picked under Create block rules.</p>
+        <button id="allowPage" class="full">Keep Beck's page reachable</button>
+        <div id="allowErr" class="err"></div>
         <div id="budgetWeeks" class="sub" style="margin-top:12px"></div>
 
         <h3>Notifications</h3>
@@ -782,6 +785,16 @@
       latestSchool: Number($("budgetSchool").value), latestWeekend: Number($("budgetWeekend").value), passcode: $("beckPass").value
     }).then(function () { $("beckPass").value = ""; toast("Beck's page saved"); return refresh(); }).then(loadBudget)
       .catch(function (e) { $("budgetErr").textContent = e.message; });
+  };
+
+  $("allowPage").onclick = function () {
+    $("allowErr").textContent = "";
+    if (!$("template").value) { $("allowErr").textContent = "Pick a rule to copy devices from, under Create block rules."; return; }
+    confirmTap(this, function () {
+      api("POST", "/api/beck-page-rule", { templateRuleId: $("template").value })
+        .then(function (r) { toast(r.created ? "Rule created" : "The rule is already there"); loadSetup(); })
+        .catch(function (e) { $("allowErr").textContent = e.message; });
+    });
   };
 
   // Notifications. On iPhone these only work from the Home Screen app.
