@@ -6,6 +6,7 @@ A one-screen phone app for evening screen-time extensions. One tap changes the r
 - **Homework mode 5/15/30/60 min**: same, plus switches **on** the block rules (games, Discord, video, YouTube).
 - **Block fun 30 min / 1 h / 2 h / until 7 am**: switches the block rules on and leaves the limits alone. Use it any time, e.g. homework in the afternoon. Runs up to 24 h, then switches off by itself.
 - **+15 / +30 / Back to normal** while a session is running.
+- **Beck's page** (`/beck`): he sees his time, spends a weekly extra-time budget without asking, and asks for more. Off until you set it up.
 - Shows the time-limit usage, each rule's live status and an activity log.
 - Apple Screen Time is **not** controlled (Apple has no API for it). The page reminds you to approve Beck's *Ask For More Time* request for the same length; Apple's approvals expire on their own.
 
@@ -16,6 +17,8 @@ It runs as a Cloudflare Worker (free plan). Your Firewalla token stays in Cloudf
 - `src/index.js`: the Worker. It serves the page and the JSON API, and handles passcode login (signed cookie, 90 days) and optional Bearer-token access for iPhone Shortcuts.
 - `src/controller.js`: a Durable Object, a single stateful instance with its own storage and timer. It holds the setup, the active session and the log. Its **alarm** ends the session on time. If Firewalla is unreachable at that moment, it retries every 2 minutes until the limits are back on. A cron job every 30 minutes re-arms the alarm if it ever goes missing.
 - `src/logic.js`: pure planning logic, unit tested. A session records only the changes it actually made. Ending it restores exactly what was there before, and it never touches a rule you had already paused by hand.
+- `src/budget.js`: the weekly budget rules (limits, latest time, Monday reset, refunds), unit tested.
+- `src/push.js`, `src/sw.txt`: phone notifications when Beck asks. The notification itself carries no details; the phone fetches them from this app.
 - `src/firewalla.js`: a minimal MSP API v2 client (`GET /v2/rules`, `POST /v2/rules`, `POST /v2/rules/{id}/pause|resume`).
 
 ### Firewalla API notes
@@ -74,6 +77,22 @@ In the MSP portal: **MSP Settings → MSP API → Create New Token**. It needs w
      If you already have such rules, tick **Block** on them instead. They should be paused in Firewalla when not in use.
    - Tap **Save rules**.
 3. Test with 15 minutes of Limits off. Check that the rules show **paused** in the Firewalla app, then tap **Back to normal** (twice to confirm) and check that they show **active** again.
+
+### 4. Beck's page (optional)
+
+1. In **Settings → Beck's page**, pick the budget (default 90 min a week, 30 min a day, no later than 9:30pm Sun–Thu and 11:30pm Fri–Sat), choose a passcode for Beck that isn't yours, tick the box and save.
+2. On Beck's devices, open `https://<your-worker>/beck` and sign in with his passcode.
+3. On each parent's phone, open the app from its Home Screen icon and tap **Settings → Turn on notifications**. If the icon was added before this feature existed, remove it and add it again first.
+
+How it behaves:
+
+- Budget time turns the limits off, like **Limits off**. It never unblocks anything during **Block fun**.
+- It works from 8am to that night's latest time and refills on Monday. Unused time doesn't carry over; stopping early gives the rest back.
+- Time you give him, including approved requests, doesn't come out of the budget.
+- **Back to normal** during his budget time also turns the budget off until the next day. Saving Beck's page again turns it back on.
+- A request expires after an hour. After a "Not now" he can ask again in 10 minutes.
+- His sign-in can't reach any parent control. A new passcode signs him out everywhere.
+- The bedtime rule must not block this site on his devices, or he can't reach his page after bedtime. If it does, add an allow rule for the site's address, or have him start his time before bedtime.
 
 ### Cellular gap for blocks
 

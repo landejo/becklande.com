@@ -2,10 +2,10 @@ name = "beck-control"
 main = "src/index.js"
 compatibility_date = "2026-09-01"
 
-# Serve src/ui.html as a string import.
+# Pages, icon and service worker (sw.txt) as string imports.
 [[rules]]
 type = "Text"
-globs = ["**/*.html", "**/*.svg"]
+globs = ["**/*.html", "**/*.svg", "**/*.txt"]
 fallthrough = true
 
 # Home-screen icon, served as bytes.

@@ -7,6 +7,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Mission Control">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32">
 <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
@@ -185,6 +186,18 @@
   .err { color: var(--bad); font-size: 14px; margin-top: 10px; white-space: pre-wrap; }
   .err:empty { display: none; }
 
+  /* Beck's request and budget */
+  .request { margin-bottom: 10px; border: 1.5px solid var(--extend); }
+  .request b { font-size: 18px; }
+  .request p { margin: 4px 0 12px; overflow-wrap: anywhere; }
+  .request-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .request-actions select { margin-top: 0; grid-column: 1 / -1; }
+  .request-actions .yes { background: color-mix(in srgb, var(--ok) 16%, var(--surface)); color: var(--ok); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+  .fields label, .field { display: block; font-size: 14px; color: var(--muted); margin-top: 12px; }
+  .fields select, .field input { margin-top: 4px; }
+  .check { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+
   /* Sign in */
   .signin { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-top: 12px; }
   .signin button, button.primary { background: var(--text); color: var(--bg); padding: 0 18px; }
@@ -228,6 +241,16 @@
   </section>
 
   <div id="app" class="hidden">
+    <section id="requestCard" class="card request hidden" aria-live="polite">
+      <b id="requestTitle"></b>
+      <p id="requestReason"></p>
+      <div class="request-actions">
+        <select id="requestMin" aria-label="Minutes to give"></select>
+        <button class="yes" id="requestYes">Approve</button>
+        <button id="requestNo">Not now</button>
+      </div>
+    </section>
+
     <section id="statusCard" class="card hero normal">
       <div class="mode-title"><span id="stateLabel">Loading…</span><i class="dot" aria-hidden="true"></i></div>
       <div id="state" class="big num hidden"></div>
@@ -350,6 +373,25 @@
         <button id="createMusic" class="full">Create Tidal rules</button>
         <div id="musicErr" class="err"></div>
 
+        <h3>Beck's page</h3>
+        <p class="sub">Beck signs in at <b id="beckUrl"></b> to see his time, spend his weekly budget and ask for more. If you end his time early, his budget is off until the next day.</p>
+        <label class="check"><input type="checkbox" id="budgetOn"> Let Beck spend a weekly budget without asking</label>
+        <div class="fields">
+          <label>Each week <select id="budgetWeekly"></select></label>
+          <label>Most in one day <select id="budgetNightly"></select></label>
+          <label>Latest, Sun–Thu <select id="budgetSchool"></select></label>
+          <label>Latest, Fri–Sat <select id="budgetWeekend"></select></label>
+        </div>
+        <label class="field">Beck's passcode <input id="beckPass" type="password" autocomplete="new-password" minlength="4"></label>
+        <button id="saveBudget" class="primary full">Save Beck's page</button>
+        <div id="budgetErr" class="err"></div>
+        <div id="budgetWeeks" class="sub" style="margin-top:12px"></div>
+
+        <h3>Notifications</h3>
+        <p class="sub">Get a notification on this phone when Beck asks for more time.</p>
+        <button id="pushOn" class="quiet full">Turn on notifications</button>
+        <div id="pushErr" class="err"></div>
+
         <h3>iPhone tips</h3>
         <p class="sub">Bring back the Screen Time and Wi-Fi notes if you hid them.</p>
         <button id="showTips" class="quiet full">Show tips again</button>
@@ -448,6 +490,7 @@
     } else {
       var left = Math.max(0, Math.round((s.endsAt - Date.now()) / 60000));
       $("state").innerHTML = fmtMin(left) + ' left <span class="until">· until ' + esc(fmtTime(s.endsAt)) + "</span>";
+      if (s.by === "beck") $("stateLabel").textContent = "Beck's budget time";
       $("stateSub").textContent = s.reverting ? "Restoring rules (retrying)…" : ({
         extend: "Bedtime & daily limit paused",
         homework: status.musicRules && status.musicRules.length ? "Limits off, fun blocked, Tidal on" : "Limits off, fun blocked",
@@ -543,7 +586,11 @@
     if (status.extraToday > 0) {
       usage += '<div class="usage-extra"><span>Extra time today</span><b class="num">+' + fmtMin(status.extraToday) + "</b></div>";
     }
+    if (status.budget && status.budget.settings.enabled) {
+      usage += '<div class="usage-extra"><span>Beck\'s budget left this week</span><b class="num">' + fmtMin(status.budget.state.weekLeft) + "</b></div>";
+    }
     $("usage").innerHTML = usage;
+    renderRequest();
 
     $("rulesSummary").innerHTML = rulesSummary();
     function row(r, onColor) {
@@ -572,6 +619,30 @@
     if (status.session && status.session.errors && status.session.errors.length) errs = errs.concat(status.session.errors);
     $("err").textContent = errs.join("\n");
   }
+
+  // Beck's pending request. Only redrawn when it changes, so a refresh can't reset the picker.
+  var shownRequest = null;
+  function renderRequest() {
+    var r = status.request;
+    $("requestCard").classList.toggle("hidden", !r);
+    if ((r && r.id) === shownRequest) return;
+    shownRequest = r && r.id;
+    if (!r) return;
+    $("requestTitle").textContent = "Beck wants " + fmtMin(r.minutes) + (r.kind === "homework" ? " of homework time" : " of extra time");
+    $("requestReason").textContent = r.reason;
+    var options = [5, 10, 15, 30, 45, 60, 90, 120];
+    if (options.indexOf(r.minutes) < 0) options.push(r.minutes);
+    options.sort(function (a, b) { return a - b; });
+    $("requestMin").innerHTML = options.map(function (m) {
+      return '<option value="' + m + '"' + (m === r.minutes ? " selected" : "") + ">Give " + fmtMin(m) + "</option>";
+    }).join("");
+  }
+  function answer(approve) {
+    busy(api("POST", "/api/request", { id: shownRequest, approve: approve, minutes: Number($("requestMin").value) })
+      .then(function () { toast(approve ? "Approved" : "Declined"); }));
+  }
+  $("requestYes").onclick = function () { answer(true); };
+  $("requestNo").onclick = function () { answer(false); };
 
   function refresh() {
     return api("GET", "/api/status").then(function (s) {
@@ -677,6 +748,67 @@
     applyTheme(order[(order.indexOf(document.documentElement.dataset.theme || "auto") + 1) % 3]);
   };
 
+  // Beck's page settings
+  function clockText(m) {
+    var h = Math.floor(m / 60), r = m % 60;
+    return (h % 12 || 12) + ":" + (r < 10 ? "0" : "") + r + (h < 12 ? " am" : " pm");
+  }
+  function fillSelect(id, values, current, text) {
+    if (values.indexOf(current) < 0) values = values.concat(current).sort(function (a, b) { return a - b; });
+    $(id).innerHTML = values.map(function (v) {
+      return '<option value="' + v + '"' + (v === current ? " selected" : "") + ">" + text(v) + "</option>";
+    }).join("");
+  }
+  function range(from, to, step) { var out = []; for (var v = from; v <= to; v += step) out.push(v); return out; }
+  function loadBudget() {
+    var b = status && status.budget;
+    if (!b) return;
+    $("beckUrl").textContent = location.host + "/beck";
+    $("budgetOn").checked = b.settings.enabled;
+    fillSelect("budgetWeekly", range(30, 300, 15), b.settings.weekly, fmtMin);
+    fillSelect("budgetNightly", range(10, 120, 5), b.settings.nightly, fmtMin);
+    fillSelect("budgetSchool", range(1080, 1425, 15), b.settings.latestSchool, clockText);
+    fillSelect("budgetWeekend", range(1080, 1425, 15), b.settings.latestWeekend, clockText);
+    $("beckPass").placeholder = b.passcodeSet ? "Leave blank to keep the current one" : "At least 4 characters";
+    var used = b.weeks.some(function (w) { return w.minutes > 0; });
+    $("budgetWeeks").innerHTML = used ? "<b>Budget used</b><br>" + b.weeks.map(function (w, i) {
+      return (i ? "Week of " + new Date(w.start).toLocaleDateString([], { month: "short", day: "numeric" }) : "This week") + ": " + fmtMin(w.minutes);
+    }).join("<br>") : "";
+  }
+  $("saveBudget").onclick = function () {
+    $("budgetErr").textContent = "";
+    api("POST", "/api/budget", {
+      enabled: $("budgetOn").checked, weekly: Number($("budgetWeekly").value), nightly: Number($("budgetNightly").value),
+      latestSchool: Number($("budgetSchool").value), latestWeekend: Number($("budgetWeekend").value), passcode: $("beckPass").value
+    }).then(function () { $("beckPass").value = ""; toast("Beck's page saved"); return refresh(); }).then(loadBudget)
+      .catch(function (e) { $("budgetErr").textContent = e.message; });
+  };
+
+  // Notifications. On iPhone these only work from the Home Screen app.
+  function pushState() {
+    var ready = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    if (!ready) {
+      $("pushOn").disabled = true;
+      $("pushErr").textContent = "On iPhone, open this from the Home Screen icon. If you added the icon before this update, remove it and add it again.";
+      return;
+    }
+    navigator.serviceWorker.getRegistration().then(function (reg) { return reg && reg.pushManager.getSubscription(); })
+      .then(function (sub) { if (sub && Notification.permission === "granted") $("pushOn").textContent = "Notifications are on"; });
+  }
+  $("pushOn").onclick = function () {
+    $("pushErr").textContent = "";
+    // Ask first: iOS only shows the prompt directly in response to a tap.
+    Notification.requestPermission().then(function (p) {
+      if (p !== "granted") throw new Error("Notifications are blocked. Allow them in your phone's Settings, under Notifications.");
+      return Promise.all([api("GET", "/api/push"), navigator.serviceWorker.register("/sw.js").then(function () { return navigator.serviceWorker.ready; })]);
+    }).then(function (r) {
+      var raw = atob(r[0].publicKey.replace(/-/g, "+").replace(/_/g, "/"));
+      return r[1].pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, function (c) { return c.charCodeAt(0); }) });
+    }).then(function (sub) { return api("POST", "/api/push", { endpoint: sub.endpoint }); })
+      .then(function () { $("pushOn").textContent = "Notifications are on"; toast("Notifications are on"); })
+      .catch(function (e) { $("pushErr").textContent = e.message; });
+  };
+
   // Setup
   var setupData = null;
   function describeRule(r) {
@@ -716,7 +848,7 @@
     }).catch(function (e) { $("setupErr").textContent = e.message; });
   }
 
-  $("setup").addEventListener("toggle", function () { if ($("setup").open) loadSetup(); });
+  $("setup").addEventListener("toggle", function () { if ($("setup").open) { loadSetup(); loadBudget(); pushState(); } });
 
   $("removeMissing").onclick = function () {
     var btn = this;

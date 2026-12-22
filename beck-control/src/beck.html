@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My Time">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0c0d" media="(prefers-color-scheme: dark)">
+<title>My Time</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4; --surface: #ffffff; --surface-2: #f0f0ed; --text: #18181b; --muted: #71717a;
+    --line: rgba(0, 0, 0, .07); --accent: #b86e00; --homework: #7c5cff; --ok: #15803d; --bad: #dc2626;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0c0c0d; --surface: #161618; --surface-2: #202023; --text: #f4f4f5; --muted: #a1a1aa;
+      --line: rgba(255, 255, 255, .07); --accent: #f5b041; --homework: #a68fff; --ok: #4ade80; --bad: #f87171;
+    }
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+    padding: max(16px, env(safe-area-inset-top)) 16px max(32px, env(safe-area-inset-bottom));
+  }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { font-size: 26px; letter-spacing: -.02em; margin: 4px 0 14px; }
+  h2 { font-size: 17px; margin: 0 0 4px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+  .sub { color: var(--muted); font-size: 14px; }
+  .big { font-size: 30px; font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+  .on .big { color: var(--accent); }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .row b { font-variant-numeric: tabular-nums; text-align: right; }
+  .rows { margin-top: 12px; }
+  .track { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; margin: 10px 0 6px; }
+  .track > div { height: 100%; background: var(--accent); border-radius: 4px; }
+  .buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px; margin-top: 12px; }
+  button {
+    font: inherit; font-weight: 600; border: 0; cursor: pointer; min-height: 44px; border-radius: 12px; padding: 0 12px;
+    background: var(--surface-2); color: var(--text);
+  }
+  button:disabled { opacity: .45; }
+  .use { background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent); }
+  .primary { background: var(--text); color: var(--bg); width: 100%; margin-top: 12px; }
+  label { display: block; font-size: 14px; color: var(--muted); margin-top: 12px; }
+  input, select {
+    font: inherit; width: 100%; min-height: 44px; padding: 0 12px; margin-top: 4px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+  }
+  .answer { font-weight: 600; margin-bottom: 4px; }
+  .answer.approved { color: var(--ok); } .answer.denied { color: var(--bad); }
+  .err { color: var(--bad); font-size: 14px; margin-top: 10px; }
+  .err:empty { display: none; }
+  .link { background: none; color: var(--muted); font-weight: 500; font-size: 14px; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>My Time</h1>
+
+  <section id="login" class="card hidden">
+    <h2>Sign in</h2>
+    <form id="loginForm">
+      <label>Passcode <input id="passcode" type="password" autocomplete="current-password" required></label>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+    <div id="loginErr" class="err" role="alert"></div>
+  </section>
+
+  <div id="app" class="hidden">
+    <section class="card" id="now">
+      <div class="big" id="nowTitle"></div>
+      <div class="sub" id="nowSub"></div>
+      <div class="buttons hidden" id="stopRow"><button id="stop">Stop and save the rest</button></div>
+      <div class="rows">
+        <div class="row hidden" id="internetRow"><span>Internet left today</span><b id="internet"></b></div>
+        <div class="row hidden" id="bedtimeRow"><span>Bedtime</span><b id="bedtime"></b></div>
+      </div>
+    </section>
+
+    <section class="card hidden" id="budgetCard">
+      <h2>Extra time this week</h2>
+      <div class="track"><div id="bar"></div></div>
+      <div class="sub" id="budgetText"></div>
+      <div class="buttons" id="useButtons"></div>
+      <div class="err" id="useErr" role="alert"></div>
+    </section>
+
+    <section class="card">
+      <h2>Ask for more</h2>
+      <div id="answer" class="answer hidden" role="status"></div>
+      <form id="askForm">
+        <label>What for?
+          <select id="askKind"><option value="extend">Free time</option><option value="homework">Homework (games and video stay blocked)</option></select>
+        </label>
+        <label>How long?
+          <select id="askMin"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="45">45 min</option><option value="60">1 hour</option><option value="90">1 hr 30 min</option></select>
+        </label>
+        <label>Reason <input id="askReason" maxlength="140" autocomplete="off" required></label>
+        <button class="primary" type="submit">Ask</button>
+      </form>
+      <div class="err" id="askErr" role="alert"></div>
+    </section>
+    <button class="link" id="logout">Sign out</button>
+  </div>
+</main>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var s = null, timer = null, busy = false;
+
+  function api(method, path, data) {
+    return fetch("/api/beck/" + path, {
+      method: method, credentials: "same-origin",
+      headers: data ? { "Content-Type": "application/json" } : {},
+      body: data ? JSON.stringify(data) : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) {
+        if (res.status === 401 && path !== "login") { show(false); throw new Error("Please sign in again"); }
+        if (!res.ok) throw new Error(body.error || "Something went wrong. Try again.");
+        return body;
+      });
+    });
+  }
+  function show(signedIn) {
+    if (!signedIn) clearTimeout(timer);
+    $("login").classList.toggle("hidden", signedIn);
+    $("app").classList.toggle("hidden", !signedIn);
+  }
+  function mins(m) {
+    var h = Math.floor(m / 60), r = Math.round(m % 60);
+    return h ? h + "h" + (r ? " " + r + "m" : "") : r + " min";
+  }
+  function clock(ts) { return new Date(ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }); }
+  function toggle(id, on) { $(id).classList.toggle("hidden", !on); }
+
+  function render() {
+    var x = s.session, i = s.internet, b = s.bedtime, g = s.budget;
+    var limitsOff = x && x.kind !== "block" && !x.reverting;
+    var left = i ? i.quota - i.used : null;
+    $("now").className = "card" + (limitsOff ? " on" : "");
+    if (limitsOff) {
+      $("nowTitle").textContent = mins(Math.max(0, Math.ceil((x.endsAt - Date.now()) / 60000))) + " left";
+      $("nowSub").textContent = (x.kind === "homework" ? "Homework time until " : "Extra time until ") + clock(x.endsAt);
+    } else if (b && b.active) {
+      $("nowTitle").textContent = "Bedtime"; $("nowSub").textContent = "Internet is back at " + b.end;
+    } else if (left !== null && left <= 0) {
+      $("nowTitle").textContent = "Out of time"; $("nowSub").textContent = "Today's internet time is used up";
+    } else {
+      $("nowTitle").textContent = "Internet is on";
+      $("nowSub").textContent = x && x.kind === "block" ? "Games, video and chat are blocked until " + clock(x.endsAt) : "";
+    }
+    toggle("stopRow", !!(limitsOff && x.mine));
+    toggle("internetRow", left !== null);
+    if (left !== null) $("internet").textContent = left > 0 ? mins(left) : "None";
+    toggle("bedtimeRow", !!b);
+    if (b) $("bedtime").textContent = b.start;
+
+    toggle("budgetCard", g.enabled);
+    if (g.enabled) {
+      $("bar").style.width = Math.round(100 * g.weekLeft / g.weekly) + "%";
+      var why = {
+        locked: "Not available until tomorrow.", early: "You can use it after 8am.", week: "All used. It refills on Monday.",
+        night: "You've used the most you can in one day (" + mins(g.nightly) + ").", late: "Too late tonight. The latest is " + g.latest + "."
+      }[g.reason];
+      $("budgetText").textContent = mins(g.weekLeft) + " of " + mins(g.weekly) + " left. " +
+        (why || "Up to " + mins(g.nightly) + " a day, no later than " + g.latest + ".");
+      var others = x && !x.mine;
+      var options = [10, 15, 30, 45, 60].filter(function (m) { return m < g.available; });
+      if (g.available) options.push(g.available);
+      $("useButtons").innerHTML = others ? "" : options.map(function (m) {
+        return '<button class="use" data-use="' + m + '">' + (x ? "+" : "Use ") + mins(m) + "</button>";
+      }).join("");
+    }
+
+    var r = s.request, recent = r && (r.status === "pending" || Date.now() - (r.answeredAt || r.ts) < 2 * 3600000);
+    toggle("answer", !!recent);
+    toggle("askForm", !(r && r.status === "pending"));
+    if (recent) {
+      $("answer").className = "answer " + r.status;
+      $("answer").textContent = {
+        pending: "Asked for " + mins(r.minutes) + ". Waiting for an answer…", approved: "Yes: " + mins(r.minutes),
+        denied: "Not this time", expired: "No answer. You can ask again."
+      }[r.status];
+    }
+  }
+
+  // Checks more often while a request is waiting for an answer.
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(function () { document.hidden ? schedule() : refresh(); }, s && s.request && s.request.status === "pending" ? 15000 : 60000);
+  }
+  function got(next) { s = next; show(true); render(); schedule(); }
+  function refresh() { return api("GET", "status").then(got).catch(function () { if (s) schedule(); }); }
+  function act(path, data, errId) {
+    if (busy) return Promise.resolve(false);
+    busy = true; $(errId).textContent = "";
+    var buttons = document.querySelectorAll("button");
+    buttons.forEach(function (b) { b.disabled = true; });
+    return api("POST", path, data).then(function (next) { got(next); return true; })
+      .catch(function (e) { $(errId).textContent = e.message; return false; })
+      .then(function (ok) { busy = false; document.querySelectorAll("button").forEach(function (b) { b.disabled = false; }); return ok; });
+  }
+
+  $("useButtons").addEventListener("click", function (ev) {
+    var b = ev.target.closest("button");
+    if (b) act("use", { minutes: Number(b.dataset.use) }, "useErr");
+  });
+  $("stop").onclick = function () { act("stop", {}, "useErr"); };
+  $("askForm").onsubmit = function (ev) {
+    ev.preventDefault();
+    act("ask", { kind: $("askKind").value, minutes: Number($("askMin").value), reason: $("askReason").value }, "askErr")
+      .then(function (ok) { if (ok) $("askReason").value = ""; });
+  };
+  $("loginForm").onsubmit = function (ev) {
+    ev.preventDefault(); $("loginErr").textContent = "";
+    api("POST", "login", { passcode: $("passcode").value })
+      .then(function () { $("passcode").value = ""; return refresh(); })
+      .catch(function (e) { $("loginErr").textContent = e.message; });
+  };
+  $("logout").onclick = function () { api("POST", "logout", {}).then(function () { s = null; show(false); }); };
+  document.addEventListener("visibilitychange", function () { if (!document.hidden && s) refresh(); });
+  setInterval(function () { if (s && !busy) render(); }, 15000);
+  refresh();
+})();
+</script>
+</body>
+</html>

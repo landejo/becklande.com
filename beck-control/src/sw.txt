@@ -1,0 +1,24 @@
+// Service worker: only shows "Beck is asking" notifications. It caches nothing.
+self.addEventListener("install", () => self.skipWaiting());
+self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+
+self.addEventListener("push", (e) => {
+  e.waitUntil((async () => {
+    let body = "Open to answer.";
+    try {
+      const res = await fetch("/api/request", { credentials: "same-origin" });
+      const { request } = await res.json();
+      if (request) body = `${request.minutes} min${request.kind === "homework" ? " of homework time" : ""}: ${request.reason}`;
+    } catch {}
+    await self.registration.showNotification("Beck is asking for more time", { body, tag: "beck-request", icon: "/apple-touch-icon.png" });
+  })());
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil((async () => {
+    const open = await self.clients.matchAll({ type: "window" });
+    const page = open.find((c) => new URL(c.url).pathname === "/");
+    return page ? page.focus() : self.clients.openWindow("/");
+  })());
+});
